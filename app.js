@@ -5,16 +5,30 @@ const MOSCOW = {lat: 55.7558, lon: 37.6176};
 const GEO_KEY = (typeof YANDEX_GEOCODER_KEY !== "undefined" && YANDEX_GEOCODER_KEY) || YANDEX_API_KEY;
 const SUG_KEY = typeof YANDEX_SUGGEST_KEY !== "undefined" ? YANDEX_SUGGEST_KEY : "";
 const KEY_OK = k => k && !/ВСТАВЬ/.test(k);
-const MINE_KEY = "freeParking.mine.v2";
+const MINE_KEY = "freeParking.mine.v2", OSM_KEY = "freeParking.osmOn", FAV_KEY = "freeParking.fav.v1";
 
-let PTS = [], mine = loadMine(), origin = null, sel = null, view = "list";
+let fav = new Set(loadJSON(FAV_KEY)), listMode = "near";
+let PTS = [], OSM = [], osmOn = localStorage.getItem(OSM_KEY) === "1", mine = loadMine(), origin = null, sel = null, view = "list";
 let map = null, Y = null, clusterer = null, meMarker = null, foundMarker = null;
 const pinEls = new Map();
 
 /* ---------- утилиты ---------- */
-function loadMine() { try { return JSON.parse(localStorage.getItem(MINE_KEY) || "[]"); } catch { return []; } }
+function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } }
+function loadMine() { return loadJSON(MINE_KEY); }
+function saveFav() { try { localStorage.setItem(FAV_KEY, JSON.stringify([...fav])); } catch {} }
+const byId = id => [...mine, ...PTS, ...OSM].find(p => p.id === id);
+function toggleFav(p) {
+  fav.has(p.id) ? fav.delete(p.id) : fav.add(p.id); saveFav();
+  pinEls.get(p.id)?.classList.toggle("fav", fav.has(p.id));
+}
 function saveMine() { try { localStorage.setItem(MINE_KEY, JSON.stringify(mine)); } catch {} }
-const all = () => [...mine, ...PTS];
+const all = () => [...mine, ...PTS, ...(osmOn ? OSM : [])];
+const ICON = {mine: " y", osm_free: " b"};
+const SRC_COLOR = {free: "#1f9e45", osm_free: "#0a84ff", mine: "#ffcc00"}; // цвет точки = источник данных
+function legend() {
+  const items = [["free", "Parking Hack"], ...(osmOn ? [["osm_free", "OpenStreetMap"]] : []), ...(mine.length ? [["mine", "Мои места"]] : [])];
+  return `<div class="legend">${items.map(([t, n]) => `<span class="chip"><i class="dot" style="background:${SRC_COLOR[t]}"></i>${n}</span>`).join("")}</div>`;
+}
 function dist(a, b) { // км, гаверсинус
   const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) ** 2;
@@ -23,6 +37,25 @@ function dist(a, b) { // км, гаверсинус
 const fmt = km => km < 1 ? Math.round(km * 100) * 10 + " м" : km.toFixed(km < 10 ? 1 : 0).replace(".", ",") + " км";
 const routeUrl = p => `https://yandex.ru/maps/?rtext=~${p.lat},${p.lon}&rtt=auto`;
 const naviUrl = p => `yandexnavi://build_route_on_map?lat_to=${p.lat}&lon_to=${p.lon}`;
+const placeUrl = p => `https://yandex.ru/maps/?pt=${p.lon},${p.lat}&z=17&l=map&whatshere%5Bpoint%5D=${p.lon}%2C${p.lat}&whatshere%5Bzoom%5D=17`;
+/* «Маршрут»: сначала Навигатор (обычная ссылка), если приложение не открылось — маршрут в Яндекс Картах */
+function routeWithFallback(e, p) {
+  // Навигатор открылся ⇔ страница ушла в фон надолго. Короткое мигание (Chrome скрывает страницу на ~10 мс,
+  // пробуя открыть yandexnavi://) не считается.
+  let hiddenAt = null, hiddenMs = 0, left = false;
+  const vis = () => {
+    if (document.visibilityState === "hidden") hiddenAt = performance.now();
+    else if (hiddenAt !== null) { hiddenMs += performance.now() - hiddenAt; hiddenAt = null; }
+  };
+  const gone = () => { left = true; };
+  document.addEventListener("visibilitychange", vis);
+  addEventListener("pagehide", gone, {once: true});
+  setTimeout(() => {
+    document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", gone);
+    if (!left && document.visibilityState === "visible" && hiddenMs < 400) location.href = routeUrl(p);
+  }, 1500);
+  // переход по href="yandexnavi://…" делает сама ссылка, без window.open
+}
 function from() { // точка отсчёта расстояний
   if (origin) return origin;
   if (map) { const [lon, lat] = map.center; return {lat, lon, label: "центра карты", kind: "center"}; }
@@ -36,39 +69,63 @@ const sheet = $("sheet"), body = $("sheetBody");
 function setOpen(open) { sheet.classList.toggle("peek", !open); }
 function renderList() {
   view = "list";
-  const o = from();
-  const rows = all().map(p => ({p, d: dist(o, p)})).sort((a, b) => a.d - b.d).slice(0, 40);
-  body.innerHTML = `<div class="hd"><div class="t"><h2>Бесплатные места рядом</h2>
-    <div class="sub">${PTS.length ? `${PTS.length} мест${mine.length ? ` + ${mine.length} своих` : ""} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}` : "Загрузка…"}</div></div></div>
-    <div>${rows.map(({p, d}) => `<button class="row" data-id="${esc(p.id)}"><span class="ic${p.type === "mine" ? " y" : ""}">P</span>
-      <span class="t"><b>${esc(p.name)}</b><span>${esc(short(p) || (p.type === "mine" ? "Моё место" : ""))}</span></span><span class="d">${fmt(d)}</span></button>`).join("")}</div>`;
+  const o = from(), favMode = listMode === "fav";
+  if (favMode && !OSM.length && [...fav].some(id => id.startsWith("osm-"))) loadOsm().then(() => view === "list" && listMode === "fav" && renderList());
+  const src = favMode ? [...mine, ...PTS, ...OSM].filter(p => fav.has(p.id)) : all();
+  const rows = src.map(p => ({p, d: dist(o, p)})).sort((a, b) => a.d - b.d).slice(0, favMode ? 500 : 40);
+  const tabs = `<div class="seg" role="tablist"><button role="tab" data-mode="near" aria-selected="${!favMode}">Рядом</button><button role="tab" data-mode="fav" aria-selected="${favMode}">★ Избранное${fav.size ? " " + fav.size : ""}</button></div>`;
+  if (favMode) {
+    body.innerHTML = `${tabs}<div class="hd"><div class="t"><h2>Избранное</h2><div class="sub">${rows.length ? "по расстоянию " + (o.kind === "center" ? "от " + o.label : fromText(o)) : ""}</div></div></div>
+      ${rows.length ? rows.map(row).join("") : `<div class="msg">Пока пусто. Откройте парковку и нажмите ☆, чтобы добавить её сюда.</div>`}`;
+    body.scrollTop = 0; return;
+  }
+  body.innerHTML = `${tabs}<div class="hd"><div class="t"><h2>Бесплатные места рядом</h2>
+    <div class="sub">${PTS.length ? `${PTS.length} мест${osmOn && OSM.length ? ` + ${OSM.length} из OSM` : ""}${mine.length ? ` + ${mine.length} своих` : ""} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}` : "Загрузка…"}</div>${legend()}</div></div>
+    <div>${rows.map(row).join("")}</div>`;
   body.scrollTop = 0;
 }
+const row = ({p, d}) => `<button class="row" data-id="${esc(p.id)}"><span class="ic${ICON[p.type] || ""}">P</span>
+      <span class="t"><b>${fav.has(p.id) ? '<i class="star">★</i> ' : ""}${esc(p.name)}</b><span>${esc(short(p) || (p.type === "mine" ? "Моё место" : ""))}</span></span><span class="d">${fmt(d)}</span></button>`;
 body.addEventListener("click", e => {
+  const t = e.target.closest(".seg button");
+  if (t) { listMode = t.dataset.mode; renderList(); setOpen(true); return; }
   const r = e.target.closest(".row");
-  if (r) { const p = all().find(x => x.id === r.dataset.id); if (p) openCard(p, true); }
+  if (r) { const p = byId(r.dataset.id); if (p) openCard(p, true); }
 });
 
 function openCard(p, fly) {
   view = "card";
   selectPin(p);
-  const mineP = p.type === "mine";
-  body.innerHTML = `<div class="hd"><span class="ic big${mineP ? " y" : ""}">P</span>
-    <div class="t"><h2>${esc(p.name)}</h2><div class="sub">${origin ? `${fmt(dist(origin, p))} ${fromText(origin)}` : (mineP ? "Моё место" : "Бесплатная парковка")}</div></div>
+  const mineP = p.type === "mine", osmP = p.type === "osm_free";
+  body.innerHTML = `<div class="hd"><span class="ic big${ICON[p.type] || ""}">P</span>
+    <div class="t"><h2>${esc(p.name)}</h2>${osmP && !p.address ? `<div class="sub" id="cardNear">${addrCache.has(p.id) ? "" : "Ищу адрес…"}</div>` : ""}${origin ? `<div class="sub">${fmt(dist(origin, p))} ${fromText(origin)}</div>` : osmP ? "" : `<div class="sub">${mineP ? "Моё место" : "Бесплатная парковка"}</div>`}</div>
+    <button class="x favb${fav.has(p.id) ? " on" : ""}" id="cardFav" aria-pressed="${fav.has(p.id)}" aria-label="${fav.has(p.id) ? "Убрать из избранного" : "В избранное"}">${fav.has(p.id) ? "★" : "☆"}</button>
     <button class="x" id="cardClose" aria-label="Закрыть">✕</button></div>
-    <div class="note"><em>${mineP ? "Моя заметка" : "Условия · Parking Hack"}</em>${esc(p.conditions || "—")}</div>
+    <div class="note"><em>${mineP ? "Моя заметка" : osmP ? "Данные OpenStreetMap" : "Условия · Parking Hack"}</em>${esc(p.conditions || "—")}${osmP ? `<small class="warn">Бесплатность отметили добровольцы OpenStreetMap — проверьте знаки на месте. <a href="${esc(p.url)}" target="_blank" rel="noopener">Объект в OSM</a></small>` : ""}</div>
     <div class="acts">
-      <a class="btn p wide" href="${routeUrl(p)}" target="_blank" rel="noopener">Маршрут в Яндекс Картах</a>
-      <a class="btn" href="${naviUrl(p)}">Навигатор</a>
+      <a class="btn p wide" id="cardRoute" href="${naviUrl(p)}">Маршрут</a>
+      <a class="btn" href="${placeUrl(p)}" target="_blank" rel="noopener">Открыть в Яндекс Картах</a>
       <button class="btn" id="cardBack">Список рядом</button>
       ${mineP ? `<button class="btn del wide" id="cardDel">Удалить моё место</button>` : ""}
     </div>`;
   $("cardClose").onclick = $("cardBack").onclick = () => { selectPin(null); renderList(); setOpen(false); };
+  $("cardRoute").onclick = e => routeWithFallback(e, p);
+  $("cardFav").onclick = () => {
+    toggleFav(p); const on = fav.has(p.id), b = $("cardFav");
+    b.textContent = on ? "★" : "☆"; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on);
+    b.setAttribute("aria-label", on ? "Убрать из избранного" : "В избранное");
+  };
   if (mineP) $("cardDel").onclick = () => {
-    mine = mine.filter(m => m.id !== p.id); saveMine(); refreshMarkers(); selectPin(null); renderList(); setOpen(false);
+    mine = mine.filter(m => m.id !== p.id); saveMine(); fav.delete(p.id); saveFav(); refreshMarkers(); selectPin(null); renderList(); setOpen(false);
   };
   setOpen(true);
   if (fly) flyTo(p, Math.max(map ? map.zoom : 15, 15));
+  if (osmP && !p.address) nearAddr(p).then(a => { const el = $("cardNear"); if (a && el && sel === p) el.textContent = "Рядом: " + a; });
+}
+const addrCache = new Map(); // адреса для точек OSM — только в памяти страницы, по одному запросу на открытую карточку
+async function nearAddr(p) {
+  if (!addrCache.has(p.id)) addrCache.set(p.id, geocode({geocode: `${p.lon},${p.lat}`, kind: "house"}).then(g => g.label).catch(() => ""));
+  return addrCache.get(p.id);
 }
 
 function renderAdd(msg = "") {
@@ -147,6 +204,23 @@ $("locate").onclick = async () => {
   } catch (e) { b.classList.remove("on"); body.innerHTML = `<div class="msg">${esc(errText(e))}</div>`; setOpen(true); }
 };
 $("addBtn").onclick = () => renderAdd();
+
+/* ---------- слой OpenStreetMap (fee=no), по умолчанию выключен ---------- */
+async function setOsm(on) {
+  osmOn = on;
+  try { localStorage.setItem(OSM_KEY, on ? "1" : "0"); } catch {}
+  $("osmBtn").classList.toggle("on", on); $("osmBtn").setAttribute("aria-pressed", on);
+  $("osmCredit").hidden = !on;
+  if (on && !OSM.length) {
+    try { await loadOsm(); }
+    catch { osmOn = false; $("osmBtn").classList.remove("on"); body.innerHTML = `<div class="msg">Не удалось загрузить данные OSM.</div>`; setOpen(true); return; }
+  }
+  if (sel && sel.type === "osm_free" && !on) selectPin(null);
+  refreshMarkers(); if (view !== "card" && view !== "add") renderList();
+}
+$("osmBtn").onclick = () => setOsm(!osmOn);
+async function loadOsm() { if (!OSM.length) { const r = await fetch("data/osm-free.json"); if (!r.ok) throw new Error("net"); OSM = await r.json(); } }
+if (osmOn) setOsm(true);
 
 /* ---------- поиск: геосаджест + геокодер ---------- */
 async function geocode(params) {
@@ -246,13 +320,16 @@ async function initMap() {
     features: features(),
     marker: f => {
       const p = f.properties.p, el = document.createElement("div");
-      el.className = "pin" + (p.type === "mine" ? " y" : "") + (sel && sel.id === p.id ? " sel" : "");
+      el.className = "pin" + (ICON[p.type] || "") + (sel && sel.id === p.id ? " sel" : "") + (fav.has(p.id) ? " fav" : "");
       el.textContent = "P"; el.setAttribute("role", "button"); el.setAttribute("aria-label", p.name);
       pinEls.set(p.id, el);
       return new Y.YMapMarker({coordinates: f.geometry.coordinates, onClick: () => openCard(p, false)}, el);
     },
     cluster: (coordinates, fs) => {
       const el = document.createElement("div"); el.className = "cl"; el.textContent = fs.length;
+      const n = {}; for (const f of fs) { const t = f.properties.p.type; n[t] = (n[t] || 0) + 1; }
+      let acc = 0; const stops = Object.entries(n).map(([t, c]) => `${SRC_COLOR[t]} ${acc / fs.length * 360}deg ${(acc += c) / fs.length * 360}deg`);
+      el.style.background = `conic-gradient(${stops.join(",")})`; // сектора по источникам
       el.setAttribute("role", "button"); el.setAttribute("aria-label", `${fs.length} мест — приблизить`);
       return new Y.YMapMarker({coordinates, onClick: () => map.update({location: {center: coordinates, zoom: map.zoom + 2, duration: 300}})}, el);
     }

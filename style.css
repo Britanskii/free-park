@@ -43,7 +43,7 @@ a{color:var(--blue)}
 
 /* лист снизу */
 .sheet{position:fixed;z-index:6;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);bottom:calc(var(--sb) + 8px);max-width:600px;margin:0 auto;
-  border-radius:30px;padding:0 16px 10px;display:flex;flex-direction:column;max-height:min(calc(100dvh - var(--st) - var(--sb) - 90px),62dvh);
+  border-radius:30px;padding:0 16px 10px;display:flex;flex-direction:column;max-height:min(calc(100dvh - var(--st) - var(--sb) - 90px),70dvh);
   transition:max-height .3s cubic-bezier(.3,.9,.3,1)}
 .sheet.peek #sheetBody{max-height:132px;overflow:hidden}
 .grab{align-self:center;width:88px;height:44px;margin-bottom:-12px;border:0;background:none;cursor:grab;display:grid;place-items:center;touch-action:none;flex:none}
@@ -61,7 +61,7 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 .row .t b{display:block;font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .t span{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .d{flex:none;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
-.ic{flex:none;width:36px;height:36px;border-radius:10px;background:var(--grn);color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px}
+.ic{flex:none;width:36px;height:36px;border-radius:10px;background:var(--grn-d);color:#fff;display:grid;place-items:center;font-weight:800;font-size:19px}
 .ic.y{background:var(--yel);color:#000}
 .ic.big{width:44px;height:44px;border-radius:12px;font-size:23px}
 
@@ -88,10 +88,26 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 .pin.sel{transform:scale(1.35);z-index:2}
 .pin::after{content:"";position:absolute;inset:-8px}
 .cl{min-width:44px;height:44px;margin:-22px 0 0 -22px;padding:0 8px;border-radius:22px;background:var(--grn-d);color:#fff;border:3px solid rgba(255,255,255,.9);
-  display:grid;place-items:center;font:700 15px/1 -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
+  display:grid;place-items:center;font:700 15px/1 -apple-system,system-ui,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer;text-shadow:0 1px 2px rgba(0,0,0,.55)}
 .me{width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;background:#007aff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(0,122,255,.2),0 1px 4px rgba(0,0,0,.4)}
 .found{width:22px;height:22px;margin:-22px 0 0 -11px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ff3b30;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 /* логотип и копирайт Яндекса — всегда над нижним листом (требование условий Яндекс Карт) */
 #map .ymaps3--map-copyrights_bottom{bottom:var(--sheet-h,0px)!important;transition:bottom .3s}
+/* слой OpenStreetMap */
+.pin.b,.ic.b{background:#0a84ff;color:#fff}
+.warn{display:block;margin-top:8px;font-size:13px;color:var(--mute)}
+.warn a{display:inline-block;padding:2px 0}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:12px;background:var(--fill);color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px #fff}
+/* избранное */
+.seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--fill);margin:0 0 10px}
+.seg button{flex:1;min-height:44px;border:0;border-radius:9px;background:none;font-size:14px;font-weight:600;color:var(--mute);cursor:pointer}
+.seg button[aria-selected=true]{background:var(--glass);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.favb{font-size:22px;color:#ff9500}
+.favb.on{background:rgba(255,149,0,.18)}
+.star{font-style:normal;color:#ff9500}
+.pin.fav::before{content:"★";position:absolute;top:-9px;right:-9px;width:18px;height:18px;border-radius:50%;background:#fff;color:#ff9500;
+  display:grid;place-items:center;font-size:12px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.35)}
