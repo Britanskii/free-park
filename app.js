@@ -249,14 +249,12 @@ async function initMap() {
       el.className = "pin" + (p.type === "mine" ? " y" : "") + (sel && sel.id === p.id ? " sel" : "");
       el.textContent = "P"; el.setAttribute("role", "button"); el.setAttribute("aria-label", p.name);
       pinEls.set(p.id, el);
-      el.addEventListener("click", e => { e.stopPropagation(); openCard(p, false); });
-      return new Y.YMapMarker({coordinates: f.geometry.coordinates}, el);
+      return new Y.YMapMarker({coordinates: f.geometry.coordinates, onClick: () => openCard(p, false)}, el);
     },
     cluster: (coordinates, fs) => {
       const el = document.createElement("div"); el.className = "cl"; el.textContent = fs.length;
       el.setAttribute("role", "button"); el.setAttribute("aria-label", `${fs.length} мест — приблизить`);
-      el.addEventListener("click", e => { e.stopPropagation(); map.update({location: {center: coordinates, zoom: map.zoom + 2, duration: 300}}); });
-      return new Y.YMapMarker({coordinates}, el);
+      return new Y.YMapMarker({coordinates, onClick: () => map.update({location: {center: coordinates, zoom: map.zoom + 2, duration: 300}})}, el);
     }
   });
   map.addChild(clusterer);
