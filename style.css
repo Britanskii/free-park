@@ -17,8 +17,9 @@ a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .glass{background:var(--glass);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
   border:1px solid var(--edge);box-shadow:inset 0 1px 0 var(--edge),0 10px 30px rgba(0,0,0,.18)}
-#map{position:fixed;inset:0}
-.maperr{position:fixed;inset:0;display:grid;place-items:center;padding:40px 24px;text-align:center;color:var(--mute);font-size:15px}
+/* --gap: обход бага iOS 26 (web app + black-translucent): низ «фиксированного» экрана выше настоящего на высоту строки статуса */
+#map{position:fixed;top:0;left:0;right:0;bottom:calc(0px - var(--gap,0px))}
+.maperr{position:fixed;inset:0 0 calc(0px - var(--gap,0px));display:grid;place-items:center;padding:40px 24px;text-align:center;color:var(--mute);font-size:15px}
 [hidden]{display:none!important}
 
 /* поиск */
@@ -42,7 +43,7 @@ a{color:var(--blue)}
 .fab button.on{background:var(--blue);color:#fff}
 
 /* лист снизу */
-.sheet{position:fixed;z-index:6;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);bottom:calc(var(--sb) + 8px);max-width:600px;margin:0 auto;
+.sheet{position:fixed;z-index:6;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);bottom:calc(var(--sb) + 8px - var(--gap,0px));max-width:600px;margin:0 auto;
   border-radius:30px;padding:0 16px 10px;display:flex;flex-direction:column;max-height:min(calc(100dvh - var(--st) - var(--sb) - 280px),70dvh);/* выше — кнопки справа и логотип Яндекса */
   transition:max-height .3s cubic-bezier(.3,.9,.3,1)}
 .sheet.peek #sheetBody{max-height:212px;overflow:hidden}/* вкладки + заголовок + подпись в 2 строки + источники */
@@ -120,7 +121,7 @@ button.chip[aria-pressed="false"] .dot{background:var(--mute)!important}
 .btn.busy::before,.spin{content:"";display:inline-block;flex:none;width:16px;height:16px;margin-right:8px;vertical-align:-3px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
 .spin.big{width:28px;height:28px;border-width:3px;margin:0}
 .chip .spin{width:10px;height:10px;margin:0;border-width:1.5px}
-.maploader{position:fixed;inset:0;z-index:1;display:grid;place-content:center;justify-items:center;gap:12px;color:var(--mute);font-size:15px;pointer-events:none}
+.maploader{position:fixed;inset:0 0 calc(0px - var(--gap,0px));z-index:1;display:grid;place-content:center;justify-items:center;gap:12px;color:var(--mute);font-size:15px;pointer-events:none}
 .maperr{z-index:3;background:inherit}
 .maperr .acts{margin-top:12px;min-width:260px}
 .link{border:0;background:none;padding:4px 0;color:var(--blue);font:inherit;text-decoration:underline;cursor:pointer}

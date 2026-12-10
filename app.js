@@ -194,8 +194,20 @@ function addMine(lat, lon, name, note) {
 }
 
 /* логотип Яндекса держим над листом */
+// iOS 26, сайт на экране «Домой»: fixed-элементы с bottom:0 заканчиваются выше низа экрана. Меряем разницу и сдвигаем низ.
+function fixGap() {
+  if (!(navigator.standalone || matchMedia("(display-mode: standalone)").matches)) return;
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;top:0;bottom:0;width:1px;visibility:hidden;pointer-events:none";
+  document.body.append(probe);
+  const h = probe.getBoundingClientRect().height; probe.remove();
+  const full = innerWidth > innerHeight ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  const gap = Math.round(full - h);
+  document.documentElement.style.setProperty("--gap", gap > 0 && gap < 120 ? gap + "px" : "0px");
+}
+fixGap(); addEventListener("resize", () => { fixGap(); syncSheet(); });
 function syncSheet() {
-  const h = innerHeight - sheet.getBoundingClientRect().top + 4;
+  const h = $("map").getBoundingClientRect().bottom - sheet.getBoundingClientRect().top + 4; // от низа карты, а не innerHeight
   document.documentElement.style.setProperty("--sheet-h", h + "px");
   if (map) map.update({margin: [$("searchForm").getBoundingClientRect().bottom + 8, 0, h, 0]}); // центр карты — в видимой части
 }
