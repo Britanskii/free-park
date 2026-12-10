@@ -301,11 +301,17 @@ const features = () => all().map(p => ({type: "Feature", id: p.id, geometry: {ty
 function refreshMarkers() { if (clusterer) clusterer.update({features: features()}); }
 
 function loadScript(src) {
-  return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.append(s); });
+  return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); fail(); }; document.head.append(s); });
+}
+async function loadScriptRetry(src, tries = 3) { // Яндекс иногда отвечает 429 — пробуем ещё раз с паузой
+  for (let i = 1; ; i++) {
+    try { return await loadScript(src); }
+    catch (e) { if (i >= tries) throw e; await new Promise(r => setTimeout(r, 1500 * i)); }
+  }
 }
 async function initMap() {
   if (!KEY_OK(YANDEX_API_KEY)) throw new Error("Вставьте ключ JavaScript API Яндекс Карт в config.js (YANDEX_API_KEY).");
-  await loadScript(`https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(YANDEX_API_KEY)}&lang=ru_RU`)
+  await loadScriptRetry(`https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(YANDEX_API_KEY)}&lang=ru_RU`)
     .catch(() => { throw new Error("Не удалось загрузить Яндекс Карты. Проверьте интернет и ключ в config.js."); });
   await ymaps3.ready;
   Y = ymaps3;
