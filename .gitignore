@@ -1,3 +1,5 @@
 img*.png
 .DS_Store
 .idea/
+config.js
+icon-preview.png

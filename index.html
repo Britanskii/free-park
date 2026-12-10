@@ -15,11 +15,13 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=20261210153147">
 </head>
 <body>
 <div id="map" aria-label="Карта бесплатных парковок"></div>
+<div id="maploader" class="maploader" role="status"><span class="spin big" aria-hidden="true"></span><span>Загружаем карту…</span></div>
 <div id="maperr" class="maperr" hidden></div>
+<noscript><div class="maperr">Для работы карты включите JavaScript.</div></noscript>
 
 <form id="searchForm" class="top glass" role="search" autocomplete="off">
   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M16 16l5.5 5.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
@@ -37,13 +39,24 @@
   </button>
 </div>
 
-<section id="sheet" class="sheet glass" aria-live="polite">
+<section id="sheet" class="sheet glass" aria-label="Список парковок">
   <button id="grab" class="grab" aria-label="Развернуть или свернуть список"><span></span></button>
   <div id="sheetBody"></div>
-  <footer class="credits">Данные о парковках: <b>Parking Hack</b><span id="osmCredit" hidden>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© участники OpenStreetMap</a></span> · <a href="https://yandex.ru/legal/maps_termsofuse/" target="_blank" rel="noopener">Условия использования Яндекс Карт</a></footer>
+  <footer class="credits">Данные о парковках: <b>Parking Hack</b><span id="osmCredit" hidden>, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© участники OpenStreetMap</a></span> · <a href="https://yandex.ru/legal/maps_termsofuse/" target="_blank" rel="noopener">Условия использования Яндекс Карт</a> · <button type="button" class="link" id="keysBtn">Ключи API</button></footer>
 </section>
 
-<script src="config.js"></script>
-<script src="app.js"></script>
+<dialog id="keysDlg" class="keys">
+  <form id="keysForm" method="dialog">
+    <h2>Ключи Яндекса</h2>
+    <p class="sub">Хранятся только в этом браузере. Получить: developer.tech.yandex.ru → «Подключить API».</p>
+    <label class="field"><span>JavaScript API и HTTP Геокодер — обязательно</span><input name="map" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"></label>
+    <label class="field"><span>API Геосаджеста — подсказки в поиске</span><input name="suggest" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label class="field"><span>HTTP Геокодер, если отдельный ключ</span><input name="geocoder" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <div class="msg" id="keysMsg" role="alert"></div>
+    <div class="acts"><button type="button" class="btn" id="keysCancel">Отмена</button><button class="btn p">Сохранить</button></div>
+  </form>
+</dialog>
+
+<script src="app.js?v=20261210153147"></script>
 </body>
 </html>

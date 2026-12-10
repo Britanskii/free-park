@@ -1,34 +1,44 @@
 "use strict";
+const V = new URL(document.currentScript.src).searchParams.get("v") || ""; // версия релиза — для сброса кеша данных
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const MOSCOW = {lat: 55.7558, lon: 37.6176};
-const GEO_KEY = (typeof YANDEX_GEOCODER_KEY !== "undefined" && YANDEX_GEOCODER_KEY) || YANDEX_API_KEY;
-const SUG_KEY = typeof YANDEX_SUGGEST_KEY !== "undefined" ? YANDEX_SUGGEST_KEY : "";
-const KEY_OK = k => k && !/ВСТАВЬ/.test(k);
+/* ключи Яндекса не лежат в репозитории: пользователь вводит их сам, храним в localStorage этого браузера */
+const KEYS_KEY = "freeParking.keys.v1", UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const KEYS = (() => { try { const k = JSON.parse(lsGet(KEYS_KEY) || "{}"); return k && typeof k === "object" ? k : {}; } catch { return {}; } })();
+const MAP_KEY = KEYS.map || "", GEO_KEY = KEYS.geocoder || MAP_KEY, SUG_KEY = KEYS.suggest || "";
 const MINE_KEY = "freeParking.mine.v2", OSM_KEY = "freeParking.osmOn", PH_KEY = "freeParking.phOn", FAV_KEY = "freeParking.fav.v1";
 
 let fav = new Set(loadJSON(FAV_KEY)), listMode = "near";
-let PTS = [], OSM = [], osmOn = localStorage.getItem(OSM_KEY) === "1", phOn = localStorage.getItem(PH_KEY) !== "0", mine = loadMine(), origin = null, sel = null, view = "list";
+let PTS = [], OSM = [], osmOn = lsGet(OSM_KEY) === "1", phOn = lsGet(PH_KEY) !== "0", ptsState = "loading", mine = loadMine(), origin = null, sel = null, view = "list";
 let map = null, Y = null, clusterer = null, meMarker = null, foundMarker = null;
 const pinEls = new Map();
 
 /* ---------- утилиты ---------- */
-function loadJSON(k) { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch { return []; } }
+function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } } // хранилище может быть запрещено
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch {} }
+function loadJSON(k) { try { const v = JSON.parse(lsGet(k) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
+const SPIN = '<span class="spin" aria-hidden="true"></span>';
+async function getJSON(url, ms = 20000) { // fetch с таймаутом и проверкой статуса
+  const r = await fetch(url, {signal: AbortSignal.timeout?.(ms)});
+  if (!r.ok) throw new Error("net");
+  return r.json();
+}
 function loadMine() { return loadJSON(MINE_KEY); }
-function saveFav() { try { localStorage.setItem(FAV_KEY, JSON.stringify([...fav])); } catch {} }
+function saveFav() { lsSet(FAV_KEY, JSON.stringify([...fav])); }
 const byId = id => [...mine, ...PTS, ...OSM].find(p => p.id === id);
 function toggleFav(p) {
   fav.has(p.id) ? fav.delete(p.id) : fav.add(p.id); saveFav();
   pinEls.get(p.id)?.classList.toggle("fav", fav.has(p.id));
 }
-function saveMine() { try { localStorage.setItem(MINE_KEY, JSON.stringify(mine)); } catch {} }
+function saveMine() { lsSet(MINE_KEY, JSON.stringify(mine)); }
 const all = () => [...mine, ...(phOn ? PTS : []), ...(osmOn ? OSM : [])];
 const ICON = {mine: " y", osm_free: " b"};
 const SRC_COLOR = {free: "#1f9e45", osm_free: "#0a84ff", mine: "#ffcc00"}; // цвет точки = источник данных
 function legend() {
   // источники — переключатели: тап включает/выключает их метки на карте
   const chip = (t, n, on) => `<button class="chip" data-src="${t}" aria-pressed="${on}"><i class="dot" style="background:${SRC_COLOR[t]}"></i>${n}</button>`;
-  return `<div class="legend">${chip("free", "Parking Hack", phOn)}${chip("osm_free", "OpenStreetMap", osmOn)}${mine.length ? `<span class="chip"><i class="dot" style="background:${SRC_COLOR.mine}"></i>Мои места</span>` : ""}</div>`;
+  return `<div class="legend">${chip("free", "Parking Hack", phOn)}${chip("osm_free", "OpenStreetMap", osmOn).replace("<i ", osmLoading ? SPIN + "<i hidden " : "<i ")}${mine.length ? `<span class="chip"><i class="dot" style="background:${SRC_COLOR.mine}"></i>Мои места</span>` : ""}</div>`;
 }
 function dist(a, b) { // км, гаверсинус
   const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
@@ -68,7 +78,7 @@ function from() { // точка отсчёта расстояний
   return {...MOSCOW, label: "центра Москвы", kind: "center"};
 }
 const short = p => (p.conditions || "").replace(p.address, "").replace(/^[\s.,]+/, ""); // в списке без повтора адреса; в карточке — дословно
-const fromText = o => o.kind === "me" ? "от вас" : `от «${o.label}»`;
+const fromText = o => o.kind === "me" ? "от вас" : `от «${esc(o.label)}»`; // label — ввод пользователя
 
 /* ---------- лист снизу ---------- */
 const sheet = $("sheet"), body = $("sheetBody");
@@ -86,13 +96,15 @@ function renderList() {
     body.scrollTop = 0; return;
   }
   body.innerHTML = `${tabs}<div class="hd"><div class="t"><h2>Бесплатные места рядом</h2>
-    <div class="sub">${PTS.length ? `${[phOn && `${PTS.length} Parking Hack`, osmOn && OSM.length && `${OSM.length} из OSM`, mine.length && `${mine.length} своих`].filter(Boolean).join(" + ") || "Все источники выключены"} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}` : "Загрузка…"}</div>${legend()}</div></div>
+    <div class="sub">${ptsState === "loading" ? `${SPIN} Загружаем парковки…` : ptsState === "error" ? `Не удалось загрузить парковки. <button class="link" id="retryPts">Повторить</button>` : `${[phOn && `${PTS.length} Parking Hack`, osmOn && OSM.length && `${OSM.length} из OSM`, mine.length && `${mine.length} своих`].filter(Boolean).join(" + ") || "Все источники выключены"} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}`}</div>${osmErr ? `<div class="sub">Не удалось загрузить OSM. <button class="link" id="retryOsm">Повторить</button></div>` : ""}${legend()}</div></div>
     <div>${rows.map(row).join("")}</div>`;
   body.scrollTop = 0;
 }
 const row = ({p, d}) => `<button class="row" data-id="${esc(p.id)}"><span class="ic${ICON[p.type] || ""}">P</span>
       <span class="t"><b>${fav.has(p.id) ? '<i class="star">★</i> ' : ""}${esc(p.name)}</b><span>${esc(short(p) || (p.type === "mine" ? "Моё место" : ""))}</span></span><span class="d">${fmt(d)}</span></button>`;
 body.addEventListener("click", e => {
+  if (e.target.id === "retryPts") return loadPts();
+  if (e.target.id === "retryOsm") return setOsm(true);
   const c = e.target.closest(".chip[data-src]");
   if (c) { c.dataset.src === "free" ? setPh(!phOn) : setOsm(!osmOn); return; }
   const t = e.target.closest(".seg button");
@@ -201,10 +213,11 @@ function myPos() {
 function errText(e) {
   return ({denied: "Нет доступа к геопозиции. Разрешите её: Настройки → Конфиденциальность → Службы геолокации → Safari.",
     geo: "Не удалось определить местоположение.", notfound: "Адрес не найден — уточните улицу и дом.",
-    nokey: "Поиск не работает: не указан ключ в config.js."})[e.message] || "Ошибка сети — попробуйте ещё раз.";
+    nokey: "Поиск не работает: не введён ключ геокодера (внизу — «Ключи API»)."})[e.message] || "Ошибка сети — попробуйте ещё раз.";
 }
 $("locate").onclick = async () => {
   const b = $("locate"); b.classList.add("on");
+  view = "msg"; body.innerHTML = `<div class="msg">${SPIN} Определяю местоположение…</div>`; setOpen(true);
   try {
     const c = await myPos();
     origin = {...c, label: "вас", kind: "me"};
@@ -214,45 +227,49 @@ $("locate").onclick = async () => {
 $("addBtn").onclick = () => renderAdd();
 
 /* ---------- слой OpenStreetMap (fee=no), по умолчанию выключен ---------- */
+let osmLoading = false, osmErr = false, osmReq = null;
 async function setOsm(on) {
-  osmOn = on;
-  try { localStorage.setItem(OSM_KEY, on ? "1" : "0"); } catch {}
-  $("osmCredit").hidden = !on;
+  if (osmLoading) return;
+  osmErr = false;
   if (on && !OSM.length) {
+    osmLoading = true; if (view === "list") renderList();
     try { await loadOsm(); }
-    catch { osmOn = false; body.innerHTML = `<div class="msg">Не удалось загрузить данные OSM.</div>`; setOpen(true); return; }
+    catch { osmLoading = false; osmErr = true; if (view === "list") renderList(); return; } // слой остаётся выключенным
+    osmLoading = false;
   }
+  osmOn = on; lsSet(OSM_KEY, on ? "1" : "0");
+  $("osmCredit").hidden = !on;
   if (sel && sel.type === "osm_free" && !on) selectPin(null);
-  refreshMarkers(); if (view !== "card" && view !== "add") renderList();
+  refreshMarkers(); if (view === "list") renderList();
 }
 function setPh(on) {
   phOn = on;
-  try { localStorage.setItem(PH_KEY, on ? "1" : "0"); } catch {}
+  lsSet(PH_KEY, on ? "1" : "0");
   if (sel && sel.type === "free" && !on) selectPin(null);
   refreshMarkers(); renderList();
 }
-async function loadOsm() { if (!OSM.length) { const r = await fetch("data/osm-free.json"); if (!r.ok) throw new Error("net"); OSM = await r.json(); } }
-if (osmOn) setOsm(true);
+function loadOsm() { // один запрос на всех: повторный тап и избранное ждут тот же промис
+  if (OSM.length) return Promise.resolve();
+  return osmReq ??= getJSON(`data/osm-free.json?v=${V}`, 40000).then(d => { OSM = d; }).finally(() => { osmReq = null; });
+}
 
 /* ---------- поиск: геосаджест + геокодер ---------- */
 async function geocode(params) {
-  if (!KEY_OK(GEO_KEY)) throw new Error("nokey");
+  if (!GEO_KEY) throw new Error("nokey");
   const u = new URL("https://geocode-maps.yandex.ru/1.x/");
   u.search = new URLSearchParams({apikey: GEO_KEY, format: "json", lang: "ru_RU", results: "1",
     ...(params.geocode && !params.kind ? {bbox: "36.8,55.1~38.3,56.1"} : {}), ...params});
-  const r = await fetch(u); if (!r.ok) throw new Error("net");
-  const g = (await r.json()).response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
+  const g = (await getJSON(u, 10000)).response?.GeoObjectCollection?.featureMember?.[0]?.GeoObject;
   if (!g) throw new Error("notfound");
   const [lon, lat] = g.Point.pos.split(" ").map(Number);
   return {lat, lon, label: g.name};
 }
 async function suggest(text) {
-  if (!KEY_OK(SUG_KEY)) return [];
+  if (!SUG_KEY) return [];
   const u = new URL("https://suggest-maps.yandex.ru/v1/suggest");
   u.search = new URLSearchParams({apikey: SUG_KEY, text, lang: "ru", results: "7", ll: `${MOSCOW.lon},${MOSCOW.lat}`,
     spn: "0.8,0.5", attrs: "uri", print_address: "1"});
-  const r = await fetch(u); if (!r.ok) return [];
-  return ((await r.json()).results || []).map(x => ({title: x.title?.text || "", sub: x.subtitle?.text || "", uri: x.uri || ""}));
+  return ((await getJSON(u, 6000)).results || []).map(x => ({title: x.title?.text || "", sub: x.subtitle?.text || "", uri: x.uri || ""}));
 }
 const q = $("q"), sug = $("sug"); let sugItems = [], sugTimer = 0, sugSeq = 0;
 q.addEventListener("input", () => {
@@ -284,6 +301,7 @@ $("clearQ").onclick = () => {
 q.addEventListener("blur", () => setTimeout(hideSug, 150));
 async function go(params, label) {
   q.blur();
+  view = "msg"; body.innerHTML = `<div class="msg">${SPIN} Ищу «${esc(label)}»…</div>`; setOpen(true);
   try {
     const g = await geocode(params);
     origin = {lat: g.lat, lon: g.lon, label: label.length > 40 ? g.label : label, kind: "addr"};
@@ -322,9 +340,7 @@ async function loadScriptRetry(src, tries = 3) { // Яндекс иногда о
   }
 }
 async function initMap() {
-  if (!KEY_OK(YANDEX_API_KEY)) throw new Error("Вставьте ключ JavaScript API Яндекс Карт в config.js (YANDEX_API_KEY).");
-  await loadScriptRetry(`https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(YANDEX_API_KEY)}&lang=ru_RU`)
-    .catch(() => { throw new Error("Не удалось загрузить Яндекс Карты. Проверьте интернет и ключ в config.js."); });
+  await loadScriptRetry(`https://api-maps.yandex.ru/v3/?apikey=${encodeURIComponent(MAP_KEY)}&lang=ru_RU`);
   await ymaps3.ready;
   Y = ymaps3;
   Y.import.registerCdn("https://cdn.jsdelivr.net/npm/{package}", "@yandex/ymaps3-clusterer@0.0.13");
@@ -358,9 +374,44 @@ async function initMap() {
 }
 
 /* ---------- старт ---------- */
-setOpen(false); renderList();
-fetch("data/parkings.json").then(r => r.json()).then(d => { PTS = d; refreshMarkers(); if (view === "list") renderList(); })
-  .catch(() => { body.innerHTML = `<div class="msg">Не удалось загрузить список парковок.</div>`; });
-initMap().catch(e => { const m = $("maperr"); m.textContent = e.message; m.hidden = false; console.error(e); });
+function loadPts() {
+  ptsState = "loading"; if (view === "list") renderList();
+  getJSON(`data/parkings.json?v=${V}`)
+    .then(d => { PTS = d; ptsState = "ok"; refreshMarkers(); })
+    .catch(() => { ptsState = "error"; })
+    .finally(() => { if (view === "list") renderList(); });
+}
+function mapError(text) {
+  $("maperr").innerHTML = `<div><p>${esc(text)}</p><div class="acts"><button class="btn p" id="retryMap">Повторить</button><button class="btn" id="errKeys">Ключи API</button></div></div>`;
+  $("maperr").hidden = false; $("retryMap").onclick = startMap; $("errKeys").onclick = openKeys;
+}
+function startMap() {
+  if (!MAP_KEY) { $("maploader").hidden = true; mapError("Чтобы показать карту, введите ключ JavaScript API Яндекс Карт."); openKeys(); return; }
+  $("maperr").hidden = true; $("maploader").hidden = false;
+  initMap()
+    .catch(e => { console.error(e); if (!map) mapError("Не удалось загрузить карту. Проверьте интернет и ключ JavaScript API."); })
+    .finally(() => { $("maploader").hidden = true; });
+}
+
+/* ---------- ключи API ---------- */
+function openKeys() {
+  const d = $("keysDlg");
+  for (const k of ["map", "suggest", "geocoder"]) d.querySelector(`[name=${k}]`).value = KEYS[k] || "";
+  $("keysMsg").textContent = "";
+  if (!d.open) d.showModal();
+}
+$("keysForm").addEventListener("submit", e => {
+  const f = new FormData(e.target), k = {};
+  for (const n of ["map", "suggest", "geocoder"]) { const v = String(f.get(n) || "").trim(); if (v) k[n] = v; }
+  const bad = Object.values(k).some(v => !UUID.test(v));
+  if (!k.map || bad) { e.preventDefault(); $("keysMsg").textContent = !k.map ? "Ключ карты обязателен." : "Ключ выглядит как 8-4-4-4-12 символов (UUID)."; return; }
+  lsSet(KEYS_KEY, JSON.stringify(k));
+  location.reload(); // ключ карты подставляется в скрипт Яндекса при загрузке
+});
+$("keysCancel").onclick = () => $("keysDlg").close();
+$("keysBtn").onclick = openKeys;
+
+setOpen(false); renderList(); loadPts(); startMap();
+if (osmOn) { osmOn = false; setOsm(true); } // слой был включён в прошлый раз
 // вернулись «Назад» из Яндекс Карт (bfcache) — снять индикатор
 addEventListener("pageshow", () => document.querySelectorAll(".busy").forEach(b => { b.classList.remove("busy"); b.textContent = "Маршрут"; }));
