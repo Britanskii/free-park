@@ -134,13 +134,13 @@ function openCard(p, fly) {
     <div class="t"><h2>${esc(p.name)}</h2>${osmP && !p.address ? `<div class="sub" id="cardNear"></div>` : ""}${origin ? `<div class="sub">${fmt(dist(origin, p))} ${fromText(origin)}</div>` : ""}</div>
     <button class="x favb${fav.has(p.id) ? " on" : ""}" id="cardFav" aria-pressed="${fav.has(p.id)}" aria-label="${fav.has(p.id) ? "Убрать из избранного" : "В избранное"}">${fav.has(p.id) ? "★" : "☆"}</button>
     <button class="x" id="cardClose" aria-label="Закрыть">✕</button></div>
-    ${cond(p) ? `<div class="note">${esc(cond(p))}</div>` : ""}
     <div class="acts">
       <a class="btn p wide" id="cardRoute" href="${naviUrl(p)}">Маршрут</a>
       <a class="btn" href="${placeUrl(p)}" target="_blank" rel="noopener">В Яндекс Картах</a>
       <button class="btn" id="cardBack">Список рядом</button>
-      ${mineP ? `<button class="btn del wide" id="cardDel">Удалить моё место</button>` : ""}
-    </div>`;
+    </div>
+    ${cond(p) ? `<div class="note">${esc(cond(p))}</div>` : ""}
+    ${mineP ? `<div class="acts"><button class="btn del wide" id="cardDel">Удалить моё место</button></div>` : ""}`;
   $("cardClose").onclick = $("cardBack").onclick = () => { selectPin(null); renderList(); setOpen(false); };
   $("cardRoute").onclick = e => routeWithFallback(e, p);
   $("cardFav").onclick = () => {

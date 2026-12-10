@@ -15,7 +15,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.json">
-<link rel="stylesheet" href="style.css?v=20261210154210">
+<link rel="stylesheet" href="style.css?v=20261210154652">
 </head>
 <body>
 <div id="map" aria-label="Карта бесплатных парковок"></div>
@@ -49,12 +49,11 @@
 
 <dialog id="infoDlg" class="keys">
   <form method="dialog">
-    <h2>Информация</h2>
+    <h2 tabindex="-1" autofocus>Информация</h2>
     <div class="info">
-      <p>Данные: Parking Hack, <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© участники OpenStreetMap</a></p>
-      <p>Карта: © Яндекс · <a href="https://yandex.ru/legal/maps_termsofuse/" target="_blank" rel="noopener">Условия использования</a></p>
+      <p>Parking Hack<br><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© участники OpenStreetMap</a><br>© Яндекс · <a href="https://yandex.ru/legal/maps_termsofuse/" target="_blank" rel="noopener">Условия использования</a></p>
     </div>
-    <div class="acts"><button type="button" class="btn" id="keysBtn">Ключи API</button><button class="btn p" autofocus>Готово</button></div>
+    <div class="acts"><button type="button" class="btn" id="keysBtn">Ключи API</button><button class="btn p">Готово</button></div>
   </form>
 </dialog>
 
@@ -70,6 +69,6 @@
   </form>
 </dialog>
 
-<script src="app.js?v=20261210154210"></script>
+<script src="app.js?v=20261210154652"></script>
 </body>
 </html>

@@ -43,7 +43,7 @@ a{color:var(--blue)}
 
 /* лист снизу */
 .sheet{position:fixed;z-index:6;left:calc(var(--sl) + 8px);right:calc(var(--sr) + 8px);bottom:calc(var(--sb) + 8px);max-width:600px;margin:0 auto;
-  border-radius:30px;padding:0 16px 10px;display:flex;flex-direction:column;max-height:min(calc(100dvh - var(--st) - var(--sb) - 90px),70dvh);
+  border-radius:30px;padding:0 16px 10px;display:flex;flex-direction:column;max-height:min(calc(100dvh - var(--st) - var(--sb) - 280px),70dvh);/* выше — кнопки справа и логотип Яндекса */
   transition:max-height .3s cubic-bezier(.3,.9,.3,1)}
 .sheet.peek #sheetBody{max-height:212px;overflow:hidden}/* вкладки + заголовок + подпись в 2 строки + источники */
 .grab{align-self:center;width:88px;height:44px;margin-bottom:-12px;border:0;background:none;cursor:grab;display:grid;place-items:center;touch-action:none;flex:none}
@@ -51,7 +51,9 @@ a{color:var(--blue)}
 #sheetBody{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0}
 .sheet.mini #sheetBody{display:none}
 .sheet.mini .grab{margin-bottom:-10px}
-.info p{margin:12px 0;font-size:15px;line-height:1.45}
+.info p{margin:12px 0;font-size:15px;line-height:1.6}
+[tabindex="-1"]:focus{outline:none}
+#keysMsg:not(:empty){color:#ff3b30}
 .info a{display:inline-block;padding:3px 0}
 h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
 .sub{color:var(--mute);font-size:14px}
@@ -67,11 +69,11 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 .ic.y{background:var(--yel);color:#000}
 .ic.big{width:44px;height:44px;border-radius:12px;font-size:23px}
 
-.hd{display:flex;gap:12px;align-items:flex-start}
+.hd{display:flex;gap:12px;align-items:center}
 .hd .t{flex:1;min-width:0}
 .x{flex:none;width:44px;height:44px;border-radius:22px;border:0;background:var(--fill);cursor:pointer;font-size:15px;margin:0}
 .note{margin:12px 0;font-size:15px;line-height:1.42;background:var(--fill);border-radius:16px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 .btn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:15px;border:0;text-decoration:none;font-weight:600;font-size:16px;
   background:var(--fill);color:var(--blue);cursor:pointer;padding:0 12px;text-align:center}
 .btn.p{background:var(--blue);color:#fff}
