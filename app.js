@@ -5,10 +5,10 @@ const MOSCOW = {lat: 55.7558, lon: 37.6176};
 const GEO_KEY = (typeof YANDEX_GEOCODER_KEY !== "undefined" && YANDEX_GEOCODER_KEY) || YANDEX_API_KEY;
 const SUG_KEY = typeof YANDEX_SUGGEST_KEY !== "undefined" ? YANDEX_SUGGEST_KEY : "";
 const KEY_OK = k => k && !/ВСТАВЬ/.test(k);
-const MINE_KEY = "freeParking.mine.v2", OSM_KEY = "freeParking.osmOn", FAV_KEY = "freeParking.fav.v1";
+const MINE_KEY = "freeParking.mine.v2", OSM_KEY = "freeParking.osmOn", PH_KEY = "freeParking.phOn", FAV_KEY = "freeParking.fav.v1";
 
 let fav = new Set(loadJSON(FAV_KEY)), listMode = "near";
-let PTS = [], OSM = [], osmOn = localStorage.getItem(OSM_KEY) === "1", mine = loadMine(), origin = null, sel = null, view = "list";
+let PTS = [], OSM = [], osmOn = localStorage.getItem(OSM_KEY) === "1", phOn = localStorage.getItem(PH_KEY) !== "0", mine = loadMine(), origin = null, sel = null, view = "list";
 let map = null, Y = null, clusterer = null, meMarker = null, foundMarker = null;
 const pinEls = new Map();
 
@@ -22,12 +22,13 @@ function toggleFav(p) {
   pinEls.get(p.id)?.classList.toggle("fav", fav.has(p.id));
 }
 function saveMine() { try { localStorage.setItem(MINE_KEY, JSON.stringify(mine)); } catch {} }
-const all = () => [...mine, ...PTS, ...(osmOn ? OSM : [])];
+const all = () => [...mine, ...(phOn ? PTS : []), ...(osmOn ? OSM : [])];
 const ICON = {mine: " y", osm_free: " b"};
 const SRC_COLOR = {free: "#1f9e45", osm_free: "#0a84ff", mine: "#ffcc00"}; // цвет точки = источник данных
 function legend() {
-  const items = [["free", "Parking Hack"], ...(osmOn ? [["osm_free", "OpenStreetMap"]] : []), ...(mine.length ? [["mine", "Мои места"]] : [])];
-  return `<div class="legend">${items.map(([t, n]) => `<span class="chip"><i class="dot" style="background:${SRC_COLOR[t]}"></i>${n}</span>`).join("")}</div>`;
+  // источники — переключатели: тап включает/выключает их метки на карте
+  const chip = (t, n, on) => `<button class="chip" data-src="${t}" aria-pressed="${on}"><i class="dot" style="background:${SRC_COLOR[t]}"></i>${n}</button>`;
+  return `<div class="legend">${chip("free", "Parking Hack", phOn)}${chip("osm_free", "OpenStreetMap", osmOn)}${mine.length ? `<span class="chip"><i class="dot" style="background:${SRC_COLOR.mine}"></i>Мои места</span>` : ""}</div>`;
 }
 function dist(a, b) { // км, гаверсинус
   const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
@@ -85,13 +86,15 @@ function renderList() {
     body.scrollTop = 0; return;
   }
   body.innerHTML = `${tabs}<div class="hd"><div class="t"><h2>Бесплатные места рядом</h2>
-    <div class="sub">${PTS.length ? `${PTS.length} мест${osmOn && OSM.length ? ` + ${OSM.length} из OSM` : ""}${mine.length ? ` + ${mine.length} своих` : ""} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}` : "Загрузка…"}</div>${legend()}</div></div>
+    <div class="sub">${PTS.length ? `${[phOn && `${PTS.length} Parking Hack`, osmOn && OSM.length && `${OSM.length} из OSM`, mine.length && `${mine.length} своих`].filter(Boolean).join(" + ") || "Все источники выключены"} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}` : "Загрузка…"}</div>${legend()}</div></div>
     <div>${rows.map(row).join("")}</div>`;
   body.scrollTop = 0;
 }
 const row = ({p, d}) => `<button class="row" data-id="${esc(p.id)}"><span class="ic${ICON[p.type] || ""}">P</span>
       <span class="t"><b>${fav.has(p.id) ? '<i class="star">★</i> ' : ""}${esc(p.name)}</b><span>${esc(short(p) || (p.type === "mine" ? "Моё место" : ""))}</span></span><span class="d">${fmt(d)}</span></button>`;
 body.addEventListener("click", e => {
+  const c = e.target.closest(".chip[data-src]");
+  if (c) { c.dataset.src === "free" ? setPh(!phOn) : setOsm(!osmOn); return; }
   const t = e.target.closest(".seg button");
   if (t) { listMode = t.dataset.mode; renderList(); setOpen(true); return; }
   const r = e.target.closest(".row");
@@ -214,16 +217,20 @@ $("addBtn").onclick = () => renderAdd();
 async function setOsm(on) {
   osmOn = on;
   try { localStorage.setItem(OSM_KEY, on ? "1" : "0"); } catch {}
-  $("osmBtn").classList.toggle("on", on); $("osmBtn").setAttribute("aria-pressed", on);
   $("osmCredit").hidden = !on;
   if (on && !OSM.length) {
     try { await loadOsm(); }
-    catch { osmOn = false; $("osmBtn").classList.remove("on"); body.innerHTML = `<div class="msg">Не удалось загрузить данные OSM.</div>`; setOpen(true); return; }
+    catch { osmOn = false; body.innerHTML = `<div class="msg">Не удалось загрузить данные OSM.</div>`; setOpen(true); return; }
   }
   if (sel && sel.type === "osm_free" && !on) selectPin(null);
   refreshMarkers(); if (view !== "card" && view !== "add") renderList();
 }
-$("osmBtn").onclick = () => setOsm(!osmOn);
+function setPh(on) {
+  phOn = on;
+  try { localStorage.setItem(PH_KEY, on ? "1" : "0"); } catch {}
+  if (sel && sel.type === "free" && !on) selectPin(null);
+  refreshMarkers(); renderList();
+}
 async function loadOsm() { if (!OSM.length) { const r = await fetch("data/osm-free.json"); if (!r.ok) throw new Error("net"); OSM = await r.json(); } }
 if (osmOn) setOsm(true);
 

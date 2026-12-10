@@ -99,8 +99,12 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 .pin.b,.ic.b{background:#0a84ff;color:#fff}
 .warn{display:block;margin-top:8px;font-size:13px;color:var(--mute)}
 .warn a{display:inline-block;padding:2px 0}
-.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:12px;background:var(--fill);color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;min-height:36px;padding:0 12px;border-radius:18px;border:0;background:var(--fill);color:var(--mute);font-family:inherit;position:relative}
+button.chip{cursor:pointer;color:inherit}
+button.chip::after{content:"";position:absolute;inset:-4px 0}/* зона тапа 44px */
+button.chip[aria-pressed="false"]{opacity:.45;text-decoration:line-through}
+button.chip[aria-pressed="false"] .dot{background:transparent!important;box-shadow:inset 0 0 0 2px var(--mute)}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 1.5px #fff}
 /* избранное */
 .seg{display:flex;gap:4px;padding:3px;border-radius:12px;background:var(--fill);margin:0 0 10px}
