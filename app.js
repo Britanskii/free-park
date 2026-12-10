@@ -57,18 +57,21 @@ function routeWithFallback(e, p) {
   const done = () => { btn.classList.remove("busy"); btn.textContent = "Маршрут"; };
   // Навигатор открылся ⇔ страница ушла в фон надолго. Короткое мигание (Chrome скрывает страницу на ~10 мс,
   // пробуя открыть yandexnavi://) не считается.
-  let hiddenAt = null, hiddenMs = 0, left = false;
+  // iOS замораживает таймеры, пока открыт Навигатор, поэтому снимаем индикатор сразу при возврате на страницу.
+  let hiddenAt = null, hiddenMs = 0, left = false, timer = 0;
+  const finish = () => { clearTimeout(timer); document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", gone); done(); };
   const vis = () => {
     if (document.visibilityState === "hidden") hiddenAt = performance.now();
-    else if (hiddenAt !== null) { hiddenMs += performance.now() - hiddenAt; hiddenAt = null; }
+    else if (hiddenAt !== null) { hiddenMs += performance.now() - hiddenAt; hiddenAt = null; if (hiddenMs >= 400) finish(); } // вернулись из Навигатора
   };
   const gone = () => { left = true; };
   document.addEventListener("visibilitychange", vis);
   addEventListener("pagehide", gone, {once: true});
-  setTimeout(() => {
-    document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", gone);
-    if (!left && document.visibilityState === "visible" && hiddenMs < 400) location.href = routeUrl(p); // кнопка крутится до перехода
-    else done();
+  timer = setTimeout(() => {
+    if (!left && document.visibilityState === "visible" && hiddenMs < 400) {
+      document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", gone);
+      location.href = routeUrl(p); // кнопка крутится до перехода
+    } else finish();
   }, 1500);
   // переход по href="yandexnavi://…" делает сама ссылка, без window.open
 }
@@ -77,12 +80,22 @@ function from() { // точка отсчёта расстояний
   if (map) { const [lon, lat] = map.center; return {lat, lon, label: "центра карты", kind: "center"}; }
   return {...MOSCOW, label: "центра Москвы", kind: "center"};
 }
-const short = p => (p.conditions || "").replace(p.address, "").replace(/^[\s.,]+/, ""); // в списке без повтора адреса; в карточке — дословно
+// текст условий без служебного: у OSM убираем «Бесплатно (в OSM: fee=no).» и тип, если он уже в названии
+function cond(p) {
+  let c = p.conditions || "";
+  if (p.type === "osm_free") c = c.replace(/^Бесплатно \(в OSM: fee=no\)\.\s*/, "").replace(/Тип: ([^.]+)\.\s*/, (m, t) => p.name.includes(t) ? "" : m)
+    .replace(/Мест: (\d+)\.\s*/, (m, n) => p.name.includes(n + " мест") ? "" : m);
+  return c.trim();
+}
+const short = p => cond(p).replace(p.address, "").replace(/^[\s.,]+/, ""); // в списке без повтора адреса; в карточке — дословно
 const fromText = o => o.kind === "me" ? "от вас" : `от «${esc(o.label)}»`; // label — ввод пользователя
 
 /* ---------- лист снизу ---------- */
 const sheet = $("sheet"), body = $("sheetBody");
-function setOpen(open) { sheet.classList.toggle("peek", !open); }
+// три состояния листа: open — развёрнут, peek — заголовок и источники, mini — только ручка
+function setOpen(open) { sheet.classList.remove("mini"); sheet.classList.toggle("peek", !open); }
+const sheetState = () => sheet.classList.contains("mini") ? "mini" : sheet.classList.contains("peek") ? "peek" : "open";
+function setSheet(st) { if (st === "mini") sheet.classList.add("peek", "mini"); else setOpen(st === "open"); }
 function renderList() {
   view = "list";
   const o = from(), favMode = listMode === "fav";
@@ -91,12 +104,12 @@ function renderList() {
   const rows = src.map(p => ({p, d: dist(o, p)})).sort((a, b) => a.d - b.d).slice(0, favMode ? 500 : 40);
   const tabs = `<div class="seg" role="tablist"><button role="tab" data-mode="near" aria-selected="${!favMode}">Рядом</button><button role="tab" data-mode="fav" aria-selected="${favMode}">★ Избранное${fav.size ? " " + fav.size : ""}</button></div>`;
   if (favMode) {
-    body.innerHTML = `${tabs}<div class="hd"><div class="t"><h2>Избранное</h2><div class="sub">${rows.length ? "по расстоянию " + (o.kind === "center" ? "от " + o.label : fromText(o)) : ""}</div></div></div>
+    body.innerHTML = `${tabs}
       ${rows.length ? rows.map(row).join("") : `<div class="msg">Пока пусто. Откройте парковку и нажмите ☆, чтобы добавить её сюда.</div>`}`;
     body.scrollTop = 0; return;
   }
-  body.innerHTML = `${tabs}<div class="hd"><div class="t"><h2>Бесплатные места рядом</h2>
-    <div class="sub">${ptsState === "loading" ? `${SPIN} Загружаем парковки…` : ptsState === "error" ? `Не удалось загрузить парковки. <button class="link" id="retryPts">Повторить</button>` : `${[phOn && `${PTS.length} Parking Hack`, osmOn && OSM.length && `${OSM.length} из OSM`, mine.length && `${mine.length} своих`].filter(Boolean).join(" + ") || "Все источники выключены"} · расстояние ${o.kind === "center" ? "от " + o.label : fromText(o)}`}</div>${osmErr ? `<div class="sub">Не удалось загрузить OSM. <button class="link" id="retryOsm">Повторить</button></div>` : ""}${legend()}</div></div>
+  body.innerHTML = `${tabs}<div class="hd"><div class="t">
+    <div class="sub">${ptsState === "loading" ? `${SPIN} Загружаем парковки…` : ptsState === "error" ? `Не удалось загрузить парковки. <button class="link" id="retryPts">Повторить</button>` : ""}</div>${osmErr ? `<div class="sub">Не удалось загрузить OSM. <button class="link" id="retryOsm">Повторить</button></div>` : ""}${legend()}</div></div>
     <div>${rows.map(row).join("")}</div>`;
   body.scrollTop = 0;
 }
@@ -118,13 +131,13 @@ function openCard(p, fly) {
   selectPin(p);
   const mineP = p.type === "mine", osmP = p.type === "osm_free";
   body.innerHTML = `<div class="hd"><span class="ic big${ICON[p.type] || ""}">P</span>
-    <div class="t"><h2>${esc(p.name)}</h2>${osmP && !p.address ? `<div class="sub" id="cardNear">${addrCache.has(p.id) ? "" : "Ищу адрес…"}</div>` : ""}${origin ? `<div class="sub">${fmt(dist(origin, p))} ${fromText(origin)}</div>` : osmP ? "" : `<div class="sub">${mineP ? "Моё место" : "Бесплатная парковка"}</div>`}</div>
+    <div class="t"><h2>${esc(p.name)}</h2>${osmP && !p.address ? `<div class="sub" id="cardNear"></div>` : ""}${origin ? `<div class="sub">${fmt(dist(origin, p))} ${fromText(origin)}</div>` : ""}</div>
     <button class="x favb${fav.has(p.id) ? " on" : ""}" id="cardFav" aria-pressed="${fav.has(p.id)}" aria-label="${fav.has(p.id) ? "Убрать из избранного" : "В избранное"}">${fav.has(p.id) ? "★" : "☆"}</button>
     <button class="x" id="cardClose" aria-label="Закрыть">✕</button></div>
-    <div class="note"><em>${mineP ? "Моя заметка" : osmP ? "Данные OpenStreetMap" : "Условия · Parking Hack"}</em>${esc(p.conditions || "—")}${osmP ? `<small class="warn">Бесплатность отметили добровольцы OpenStreetMap — проверьте знаки на месте. <a href="${esc(p.url)}" target="_blank" rel="noopener">Объект в OSM</a></small>` : ""}</div>
+    ${cond(p) ? `<div class="note">${esc(cond(p))}</div>` : ""}
     <div class="acts">
       <a class="btn p wide" id="cardRoute" href="${naviUrl(p)}">Маршрут</a>
-      <a class="btn" href="${placeUrl(p)}" target="_blank" rel="noopener">Открыть в Яндекс Картах</a>
+      <a class="btn" href="${placeUrl(p)}" target="_blank" rel="noopener">В Яндекс Картах</a>
       <button class="btn" id="cardBack">Список рядом</button>
       ${mineP ? `<button class="btn del wide" id="cardDel">Удалить моё место</button>` : ""}
     </div>`;
@@ -140,7 +153,7 @@ function openCard(p, fly) {
   };
   setOpen(true);
   if (fly) flyTo(p, Math.max(map ? map.zoom : 15, 15));
-  if (osmP && !p.address) nearAddr(p).then(a => { const el = $("cardNear"); if (a && el && sel === p) el.textContent = "Рядом: " + a; });
+  if (osmP && !p.address) nearAddr(p).then(a => { const el = $("cardNear"); if (a && el && sel === p) el.textContent = a; });
 }
 const addrCache = new Map(); // адреса для точек OSM — только в памяти страницы, по одному запросу на открытую карточку
 async function nearAddr(p) {
@@ -150,8 +163,7 @@ async function nearAddr(p) {
 
 function renderAdd(msg = "") {
   view = "add";
-  body.innerHTML = `<div class="hd"><span class="ic big y">P</span><div class="t"><h2>Своё бесплатное место</h2>
-    <div class="sub">Хранится только на этом телефоне</div></div><button class="x" id="addClose" aria-label="Закрыть">✕</button></div>
+  body.innerHTML = `<div class="hd"><span class="ic big y">P</span><div class="t"><h2>Своё место</h2></div><button class="x" id="addClose" aria-label="Закрыть">✕</button></div>
     <label class="field"><span>Адрес</span><input id="addAddr" placeholder="Например, Тверская 7" enterkeyhint="done"></label>
     <label class="field"><span>Заметка</span><input id="addNote" placeholder="Где именно, сколько мест" enterkeyhint="done"></label>
     <div class="acts"><button class="btn p" id="addByAddr">По адресу</button><button class="btn" id="addByGeo">Где я сейчас</button></div>
@@ -195,8 +207,12 @@ new ResizeObserver(syncSheet).observe(sheet);
   g.addEventListener("pointerdown", e => { y0 = e.clientY; g.setPointerCapture(e.pointerId); });
   g.addEventListener("pointerup", e => {
     if (y0 === null) return; const dy = e.clientY - y0; y0 = null;
-    if (Math.abs(dy) < 6) setOpen(sheet.classList.contains("peek")); else setOpen(dy < 0);
+    const st = sheetState();
+    if (Math.abs(dy) < 6) setSheet(st === "peek" ? "open" : "peek");          // тап: мини/развёрнут → средний, средний → развёрнут
+    else if (dy < 0) setSheet(st === "mini" ? "peek" : "open");              // вверх
+    else setSheet(st === "open" ? "peek" : "mini");                          // вниз
   });
+  g.addEventListener("click", e => { if (e.detail === 0) setSheet(sheetState() === "peek" ? "open" : "peek"); }); // клавиатура/VoiceOver
   g.addEventListener("pointercancel", () => { y0 = null; });
 })();
 
@@ -238,7 +254,6 @@ async function setOsm(on) {
     osmLoading = false;
   }
   osmOn = on; lsSet(OSM_KEY, on ? "1" : "0");
-  $("osmCredit").hidden = !on;
   if (sel && sel.type === "osm_free" && !on) selectPin(null);
   refreshMarkers(); if (view === "list") renderList();
 }
@@ -409,7 +424,8 @@ $("keysForm").addEventListener("submit", e => {
   location.reload(); // ключ карты подставляется в скрипт Яндекса при загрузке
 });
 $("keysCancel").onclick = () => $("keysDlg").close();
-$("keysBtn").onclick = openKeys;
+$("keysBtn").onclick = () => { $("infoDlg").close(); openKeys(); };
+$("infoBtn").onclick = () => $("infoDlg").showModal();
 
 setOpen(false); renderList(); loadPts(); startMap();
 if (osmOn) { osmOn = false; setOsm(true); } // слой был включён в прошлый раз

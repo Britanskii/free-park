@@ -49,8 +49,10 @@ a{color:var(--blue)}
 .grab{align-self:center;width:88px;height:44px;margin-bottom:-12px;border:0;background:none;cursor:grab;display:grid;place-items:center;touch-action:none;flex:none}
 .grab span{width:38px;height:5px;border-radius:3px;background:var(--mute);opacity:.6}
 #sheetBody{overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;min-height:0}
-.credits{flex:none;font-size:12px;color:var(--mute);padding-top:8px;border-top:1px solid var(--sep);margin-top:8px;text-align:center}
-.credits a{display:inline-block;padding:4px 0}
+.sheet.mini #sheetBody{display:none}
+.sheet.mini .grab{margin-bottom:-10px}
+.info p{margin:12px 0;font-size:15px;line-height:1.45}
+.info a{display:inline-block;padding:3px 0}
 h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
 .sub{color:var(--mute);font-size:14px}
 
@@ -69,7 +71,6 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 .hd .t{flex:1;min-width:0}
 .x{flex:none;width:44px;height:44px;border-radius:22px;border:0;background:var(--fill);cursor:pointer;font-size:15px;margin:0}
 .note{margin:12px 0;font-size:15px;line-height:1.42;background:var(--fill);border-radius:16px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.note em{display:block;font-style:normal;font-size:12px;color:var(--mute);font-weight:600;margin-bottom:3px}
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .btn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:15px;border:0;text-decoration:none;font-weight:600;font-size:16px;
   background:var(--fill);color:var(--blue);cursor:pointer;padding:0 12px;text-align:center}
@@ -97,9 +98,7 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 #map .ymaps3--map-copyrights_bottom{bottom:var(--sheet-h,0px)!important;transition:bottom .3s}
 /* слой OpenStreetMap */
 .pin.b,.ic.b{background:#0a84ff;color:#fff}
-.warn{display:block;margin-top:8px;font-size:13px;color:var(--mute)}
-.warn a{display:inline-block;padding:2px 0}
-.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:2px 0 4px}
 .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;min-height:36px;padding:0 12px;border-radius:18px;border:0;background:var(--fill);color:var(--mute);font-family:inherit;position:relative}
 button.chip{cursor:pointer;color:inherit}
 button.chip::after{content:"";position:absolute;inset:-4px 0}/* зона тапа 44px */
