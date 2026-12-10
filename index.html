@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Бесплатные парковки Москвы</title>
+<meta name="description" content="Карта бесплатных парковок Москвы по данным Parking Hack">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Парковки">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Карта бесплатных парковок"></div>
+<div id="maperr" class="maperr" hidden></div>
+
+<form id="searchForm" class="top glass" role="search" autocomplete="off">
+  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M16 16l5.5 5.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  <input id="q" type="search" placeholder="Адрес или метро" enterkeyhint="search" aria-label="Поиск адреса или станции метро">
+  <button type="button" id="clearQ" class="clr" aria-label="Очистить" hidden>✕</button>
+</form>
+<ul id="sug" class="sug glass" role="listbox" hidden></ul>
+
+<div class="fab">
+  <button id="locate" class="glass" aria-label="Где я">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8z" fill="currentColor"/></svg>
+  </button>
+  <button id="addBtn" class="glass" aria-label="Добавить своё место">
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
+  </button>
+</div>
+
+<section id="sheet" class="sheet glass" aria-live="polite">
+  <button id="grab" class="grab" aria-label="Развернуть или свернуть список"><span></span></button>
+  <div id="sheetBody"></div>
+  <footer class="credits">Данные о парковках: <b>Parking Hack</b> · <a href="https://yandex.ru/legal/maps_termsofuse/" target="_blank" rel="noopener">Условия использования Яндекс Карт</a></footer>
+</section>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
