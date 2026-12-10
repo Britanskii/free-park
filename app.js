@@ -40,6 +40,10 @@ const naviUrl = p => `yandexnavi://build_route_on_map?lat_to=${p.lat}&lon_to=${p
 const placeUrl = p => `https://yandex.ru/maps/?pt=${p.lon},${p.lat}&z=17&l=map&whatshere%5Bpoint%5D=${p.lon}%2C${p.lat}&whatshere%5Bzoom%5D=17`;
 /* «Маршрут»: сначала Навигатор (обычная ссылка), если приложение не открылось — маршрут в Яндекс Картах */
 function routeWithFallback(e, p) {
+  const btn = e.currentTarget;
+  if (btn.classList.contains("busy")) { e.preventDefault(); return; } // повторный тап, пока ждём
+  btn.classList.add("busy"); btn.textContent = "Открываем маршрут…";
+  const done = () => { btn.classList.remove("busy"); btn.textContent = "Маршрут"; };
   // Навигатор открылся ⇔ страница ушла в фон надолго. Короткое мигание (Chrome скрывает страницу на ~10 мс,
   // пробуя открыть yandexnavi://) не считается.
   let hiddenAt = null, hiddenMs = 0, left = false;
@@ -52,7 +56,8 @@ function routeWithFallback(e, p) {
   addEventListener("pagehide", gone, {once: true});
   setTimeout(() => {
     document.removeEventListener("visibilitychange", vis); removeEventListener("pagehide", gone);
-    if (!left && document.visibilityState === "visible" && hiddenMs < 400) location.href = routeUrl(p);
+    if (!left && document.visibilityState === "visible" && hiddenMs < 400) location.href = routeUrl(p); // кнопка крутится до перехода
+    else done();
   }, 1500);
   // переход по href="yandexnavi://…" делает сама ссылка, без window.open
 }
@@ -350,3 +355,5 @@ setOpen(false); renderList();
 fetch("data/parkings.json").then(r => r.json()).then(d => { PTS = d; refreshMarkers(); if (view === "list") renderList(); })
   .catch(() => { body.innerHTML = `<div class="msg">Не удалось загрузить список парковок.</div>`; });
 initMap().catch(e => { const m = $("maperr"); m.textContent = e.message; m.hidden = false; console.error(e); });
+// вернулись «Назад» из Яндекс Карт (bfcache) — снять индикатор
+addEventListener("pageshow", () => document.querySelectorAll(".busy").forEach(b => { b.classList.remove("busy"); b.textContent = "Маршрут"; }));

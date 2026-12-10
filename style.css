@@ -111,3 +111,6 @@ h2{font-size:20px;line-height:1.2;margin:0;letter-spacing:-.01em;overflow-wrap:a
 .star{font-style:normal;color:#ff9500}
 .pin.fav::before{content:"★";position:absolute;top:-9px;right:-9px;width:18px;height:18px;border-radius:50%;background:#fff;color:#ff9500;
   display:grid;place-items:center;font-size:12px;line-height:1;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.btn.busy{opacity:.85;pointer-events:none}
+.btn.busy::before{content:"";width:16px;height:16px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
